@@ -7,17 +7,22 @@
 A small Windows tray app. See a QR code in a video, a stream, a Discord message, a PDF or a web page?
 Press **Ctrl+Shift+Q** and it reads every QR code visible on all of your monitors.
 
+![Screen QR Scanner in day and night themes](docs/preview.png)
+
 ## Features
 
 - **Lives in the system tray** — click the tray icon or press **Ctrl+Shift+Q** from anywhere to scan.
 - **Scans all monitors** at full resolution, and finds **several QR codes at once**.
-- **Never opens a link without asking.** You see the site name and full address first, with warnings for:
+- **Nothing opens without your click.** Each code gets a card showing the site name and full address,
+  with big **Open site** and **Copy link** buttons. Warning tags flag:
   - insecure `http://` links
   - look-alike site names (special characters imitating another site)
   - links hiding a username/password part
-- Only web links (`http`/`https`) can be opened; anything else (Wi-Fi details, text) can only be copied.
-- Nothing found? Just a quiet notification. Closing the window keeps it running in the tray.
-- Optional **Start with Windows** (right-click the tray icon).
+- **Wi-Fi codes** show the network name with a **Copy password** button; plain text can be copied.
+- **No QR code detected?** It tells you, with tips (zoom in, show the whole code, pause the video).
+- **Day and Night themes** — follows your Windows light/dark setting, or pick one with the sun/moon button
+  or the tray menu.
+- Optional **Start with Windows** (right-click the tray icon). Closing the panel keeps it running in the tray.
 - Runs fully offline — nothing is uploaded anywhere.
 
 ## Download
@@ -59,4 +64,5 @@ finds and searches again. Links are opened in your default browser only after yo
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Bundled fonts: [Archivo Black](https://github.com/Omnibus-Type/ArchivoBlack) and
+[Inter](https://github.com/rsms/inter), both under the SIL Open Font License (see `fonts/`).

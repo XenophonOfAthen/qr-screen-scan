@@ -1,6 +1,6 @@
 {
   "name": "qr-screen-scan",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Windows tray app that scans QR codes anywhere on your screen and asks before opening links",
   "main": "main.js",
   "scripts": {
@@ -42,6 +42,7 @@
       "icon.js",
       "index.html",
       "icon.png",
+      "fonts/**",
       "package.json"
     ],
     "directories": {

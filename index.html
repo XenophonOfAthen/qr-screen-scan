@@ -1,79 +1,259 @@
 <!doctype html>
-<html>
+<html data-theme="day">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <title>Screen QR Scanner</title>
 <style>
+  @font-face { font-family: 'Archivo Black'; src: url('fonts/ArchivoBlack.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'Inter'; src: url('fonts/Inter-400.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'Inter'; src: url('fonts/Inter-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'Inter'; src: url('fonts/Inter-600.woff2') format('woff2'); font-weight: 600; }
+
+  /* Day: navy and sand */
+  :root {
+    --bg: #e7e1d4; --card: #f5f1e8; --ink: #1f2a3a; --line: #1f2a3a; --shadow: #1f2a3a;
+    --acc: #3d5a80; --acc-ink: #ffffff; --tag: #d9b46a; --tag-ink: #1f2a3a;
+    --btn2: #f5f1e8; --muted: #5f6673; --warn: #b4503f; --warn-ink: #ffffff;
+    --solid: #1f2a3a; --solid-ink: #e7e1d4;
+  }
+  /* Night: midnight */
+  [data-theme="night"] {
+    --bg: #1b1d22; --card: #25282f; --ink: #e3e5e9; --line: #454a56; --shadow: #0d0e11;
+    --acc: #6c86c9; --acc-ink: #ffffff; --tag: #c9954f; --tag-ink: #1b1d22;
+    --btn2: #2e323a; --muted: #9399a5; --warn: #b9636a; --warn-ink: #ffffff;
+    --solid: #e3e5e9; --solid-ink: #1b1d22;
+  }
+
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: #16181d; color: #e6e8ee; }
-  main { padding: 22px; }
-  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
-  .sub { color: #9aa1b0; margin: 0 0 18px; font-size: 13px; }
-  kbd { background: #262a33; border: 1px solid #3a3f4b; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
-  #scan { width: 100%; padding: 14px; font-size: 15px; font-weight: 600; border: 0; border-radius: 8px;
-          background: #4f7cff; color: #fff; cursor: pointer; }
-  #scan:hover { background: #3f6cf0; }
-  #scan:disabled { opacity: .6; cursor: wait; }
-  #status { margin: 16px 0 10px; color: #9aa1b0; min-height: 20px; }
-  .card { background: #1f2229; border: 1px solid #2d313b; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
-  .tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #9aa1b0; margin-bottom: 4px; }
-  .tag.link { color: #7fa3ff; }
-  .text { word-break: break-all; font-family: Consolas, monospace; font-size: 13px; margin-bottom: 10px; }
-  .row { display: flex; gap: 8px; }
-  .row button { padding: 6px 12px; border-radius: 6px; border: 1px solid #3a3f4b; background: #262a33; color: #e6e8ee; cursor: pointer; }
-  .row button.primary { background: #2c3e6b; border-color: #4f7cff; }
-  .row button:hover { filter: brightness(1.15); }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 500 14px/1.4 Inter, 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink);
+    border: 2px solid var(--line); display: flex; flex-direction: column; overflow: hidden;
+    user-select: none; transition: background .2s, color .2s;
+  }
+  .display { font-family: 'Archivo Black', Inter, sans-serif; font-weight: 400; }
+
+  /* Title bar (drag to move) */
+  .bar { display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px 14px; -webkit-app-region: drag; }
+  .bar .name { flex: 1; font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+  .icon-btn {
+    -webkit-app-region: no-drag; width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--line);
+    background: var(--card); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0;
+  }
+  .icon-btn:hover { background: var(--btn2); filter: brightness(.95); }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  main { flex: 1; min-height: 0; padding: 6px 10px 8px 14px; scrollbar-gutter: stable; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  main::-webkit-scrollbar { width: 8px; }
+  main::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+  footer { padding: 10px 14px 14px; }
+
+  /* Buttons: chunky, outlined, hard shadow that "presses" */
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+    border: 2px solid var(--line); border-radius: 12px; padding: 14px; cursor: pointer;
+    font: 600 15px Inter, sans-serif; color: var(--ink); background: var(--btn2);
+    transition: transform .06s, box-shadow .06s;
+  }
+  .btn.primary {
+    font-family: 'Archivo Black', Inter, sans-serif; font-weight: 400; font-size: 17px;
+    background: var(--acc); color: var(--acc-ink); box-shadow: 4px 4px 0 var(--shadow);
+  }
+  .btn.solid {
+    font-family: 'Archivo Black', Inter, sans-serif; font-weight: 400; font-size: 16px;
+    background: var(--solid); color: var(--solid-ink); border-color: var(--solid);
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .btn.primary:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
+  .btn:active { transform: translate(1px, 1px); }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+
+  .card {
+    background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 16px;
+    box-shadow: 5px 5px 0 var(--shadow); display: flex; flex-direction: column; gap: 8px;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--tag); color: var(--tag-ink);
+  }
+  .chip.plain { background: transparent; color: var(--muted); border-color: var(--muted); }
+  .chip.warn { background: var(--warn); color: var(--warn-ink); }
+  .title { font-size: 24px; line-height: 1.15; word-break: break-word; user-select: text; }
+  .sub { color: var(--muted); font-size: 13px; overflow-wrap: break-word; user-select: text;
+         display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .sub.url { word-break: break-all; }
+  .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+
+  /* Idle: the whole panel is one big scan button */
+  .hero {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    background: var(--acc); color: var(--acc-ink); border: 2px solid var(--line); border-radius: 18px;
+    box-shadow: 6px 6px 0 var(--shadow); cursor: pointer; margin-bottom: 8px; transition: transform .06s, box-shadow .06s;
+  }
+  .hero:hover { filter: brightness(1.06); }
+  .hero:active { transform: translate(4px, 4px); box-shadow: 2px 2px 0 var(--shadow); }
+  .hero .frame { width: 120px; height: 120px; position: relative; }
+  .hero .frame svg { width: 100%; height: 100%; }
+  .hero .line { position: absolute; left: 6px; right: 6px; height: 4px; border-radius: 2px; background: var(--tag); top: 50%; }
+  .hero.busy .line { animation: sweep 1s ease-in-out infinite alternate; }
+  @keyframes sweep { from { top: 12%; } to { top: 86%; } }
+  .hero .label { font-size: 26px; }
+  .kbd { font-size: 12px; font-weight: 600; opacity: .85; border: 1.5px solid currentColor; border-radius: 6px; padding: 2px 8px; }
+
+  .empty .title { font-size: 26px; }
+  .tips { margin: 2px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .tips li { margin: 3px 0; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Screen QR Scanner</h1>
-  <p class="sub">Finds QR codes anywhere on your screen(s). Shortcut from anywhere: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>, or click the tray icon. Closing this window keeps it running in the tray.</p>
-  <button id="scan">Scan screen</button>
-  <div id="status">Put the QR code on screen, then press Scan.</div>
-  <div id="results"></div>
-</main>
-<script>
-  const scanBtn = document.getElementById('scan');
-  const statusEl = document.getElementById('status');
-  const resultsEl = document.getElementById('results');
+  <div class="bar">
+    <span class="name">QR Scanner</span>
+    <button class="icon-btn" id="theme" title="Switch day / night" aria-label="Switch day or night theme"></button>
+    <button class="icon-btn" id="close" title="Hide to tray" aria-label="Hide to tray">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+    </button>
+  </div>
+  <main id="main"></main>
+  <footer id="footer"></footer>
 
-  function isWebUrl(t) {
-    try { const u = new URL(t.trim()); return u.protocol === 'http:' || u.protocol === 'https:'; }
-    catch { return false; }
+<script>
+  const $ = (s) => document.querySelector(s);
+  const mainEl = $('#main'), footerEl = $('#footer');
+  const ICON = {
+    sun: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></svg>',
+    moon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z"/></svg>',
+    open: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3H3v10h10v-3M9 2h5v5M14 2L7 9"/></svg>',
+    copy: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h2"/></svg>',
+    scan: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M1.5 5V2.5a1 1 0 0 1 1-1H5M11 1.5h2.5a1 1 0 0 1 1 1V5M14.5 11v2.5a1 1 0 0 1-1 1H11M5 14.5H2.5a1 1 0 0 1-1-1V11M4 8h8"/></svg>',
+    frame: '<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"><path d="M6 36V12a6 6 0 0 1 6-6h24M84 6h24a6 6 0 0 1 6 6v24M114 84v24a6 6 0 0 1-6 6H84M36 114H12a6 6 0 0 1-6-6V84"/><g fill="currentColor" stroke="none"><rect x="30" y="30" width="22" height="22" rx="3"/><rect x="68" y="30" width="22" height="22" rx="3"/><rect x="30" y="68" width="22" height="22" rx="3"/><rect x="70" y="70" width="8" height="8"/><rect x="82" y="70" width="8" height="8"/><rect x="70" y="82" width="8" height="8"/><rect x="82" y="82" width="8" height="8" opacity=".5"/></g></svg>',
+  };
+
+  function el(tag, cls, html) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+  function text(tag, cls, t) { const e = el(tag, cls); e.textContent = t; return e; }
+  function button(label, icon, cls, onClick) {
+    const b = el('button', 'btn ' + (cls || ''));
+    if (icon) b.insertAdjacentHTML('beforeend', ICON[icon]);
+    b.appendChild(document.createTextNode(label));
+    b.onclick = onClick;
+    return b;
+  }
+  function copyButton(label, value, cls) {
+    const b = button(label, 'copy', cls, async () => {
+      await window.qr.copy(value);
+      b.lastChild.textContent = 'Copied';
+      setTimeout(() => (b.lastChild.textContent = label), 1200);
+    });
+    return b;
+  }
+  function scanAgainFooter() {
+    footerEl.replaceChildren(button('Scan again', 'scan', 'solid', doScan));
+  }
+
+  // ---- Screens ----
+  function showIdle(busy) {
+    const hero = el('div', 'hero' + (busy ? ' busy' : ''));
+    const frame = el('div', 'frame', ICON.frame);
+    frame.appendChild(el('div', 'line'));
+    hero.append(frame, text('div', 'label display', busy ? 'Scanning…' : 'Scan screen'));
+    if (!busy) hero.appendChild(text('div', 'kbd', 'Ctrl + Shift + Q'));
+    hero.onclick = busy ? null : doScan;
+    mainEl.replaceChildren(hero);
+    footerEl.replaceChildren();
+  }
+
+  function showEmpty() {
+    const card = el('div', 'card empty');
+    card.append(
+      el('div', 'chips', '<span class="chip warn">Nothing to open</span>'),
+      text('div', 'title display', 'No QR code detected'),
+      text('div', 'sub', 'The code might be too small, blurry, or partly hidden.'),
+    );
+    const tips = el('ul', 'tips');
+    for (const t of ['Zoom in so the code is bigger', 'Make sure the whole code is on screen', 'Pause the video if it’s moving'])
+      tips.appendChild(text('li', '', t));
+    card.appendChild(tips);
+    mainEl.replaceChildren(card);
+    scanAgainFooter();
+  }
+
+  function showError(msg) {
+    const card = el('div', 'card');
+    card.append(
+      el('div', 'chips', '<span class="chip warn">Scan failed</span>'),
+      text('div', 'title display', 'Couldn’t read the screen'),
+      text('div', 'sub', msg),
+    );
+    mainEl.replaceChildren(card);
+    scanAgainFooter();
+  }
+
+  function resultCard(r) {
+    const card = el('div', 'card');
+    const chips = el('div', 'chips');
+    const label = { link: 'Link', wifi: 'Wi-Fi', text: 'Text' }[r.kind];
+    chips.appendChild(text('span', 'chip', label));
+    if (r.screen) chips.appendChild(text('span', 'chip plain', r.screen));
+    for (const w of r.warnings || []) chips.appendChild(text('span', 'chip warn', w));
+    card.appendChild(chips);
+
+    const actions = el('div', 'actions');
+    if (r.kind === 'link') {
+      card.append(text('div', 'title display', r.host), text('div', 'sub url', r.text));
+      const risky = (r.warnings || []).length > 0;
+      actions.append(
+        button(risky ? 'Open anyway' : 'Open site', 'open', 'primary', () => window.qr.open(r.text)),
+        copyButton('Copy link', r.text),
+      );
+    } else if (r.kind === 'wifi') {
+      card.append(
+        text('div', 'title display', r.wifi.ssid || 'Wi-Fi network'),
+        text('div', 'sub', r.wifi.password ? `${r.wifi.security} · password saved in code` : `${r.wifi.security} · no password`),
+      );
+      if (r.wifi.password) actions.append(copyButton('Copy password', r.wifi.password, 'primary'));
+      actions.append(copyButton('Copy network name', r.wifi.ssid));
+    } else {
+      const t = text('div', 'sub', r.text);
+      t.style.cssText = 'color:var(--ink);font-size:15px;-webkit-line-clamp:6';
+      card.append(t);
+      actions.append(copyButton('Copy text', r.text, 'primary'));
+    }
+    card.appendChild(actions);
+    return card;
   }
 
   function render(res) {
-    resultsEl.innerHTML = '';
-    if (!res.ok) { statusEl.textContent = 'Scan failed: ' + res.error; return; }
-    const n = res.results.length;
-    statusEl.textContent = n ? `Found ${n} QR code${n > 1 ? 's' : ''}.` : 'No QR code found on screen. Try making it bigger.';
-    for (const r of res.results) {
-      const link = isWebUrl(r.text);
-      const card = document.createElement('div'); card.className = 'card';
-      const tag = document.createElement('div'); tag.className = 'tag' + (link ? ' link' : '');
-      tag.textContent = (link ? 'Link' : 'Text') + (r.screen ? ' · ' + r.screen : '');
-      const text = document.createElement('div'); text.className = 'text'; text.textContent = r.text;
-      const row = document.createElement('div'); row.className = 'row';
-      if (link) {
-        const open = document.createElement('button'); open.className = 'primary'; open.textContent = 'Open…';
-        open.onclick = () => window.qr.open(r.text);
-        row.appendChild(open);
-      }
-      const copy = document.createElement('button'); copy.textContent = 'Copy';
-      copy.onclick = async () => { await window.qr.copy(r.text); copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy', 1200); };
-      row.appendChild(copy);
-      card.append(tag, text, row);
-      resultsEl.appendChild(card);
-    }
+    if (!res.ok) return showError(res.error);
+    if (!res.results.length) return showEmpty();
+    mainEl.replaceChildren(...res.results.map(resultCard));
+    mainEl.scrollTop = 0;
+    scanAgainFooter();
   }
 
-  scanBtn.onclick = async () => {
-    scanBtn.disabled = true; statusEl.textContent = 'Scanning…';
-    try { render(await window.qr.scan()); } finally { scanBtn.disabled = false; }
-  };
+  async function doScan() {
+    showIdle(true);
+    render(await window.qr.scan());
+  }
+
+  // ---- Theme ----
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    $('#theme').innerHTML = t === 'night' ? ICON.sun : ICON.moon;
+  }
+  $('#theme').onclick = async () => applyTheme(await window.qr.toggleTheme());
+  $('#close').onclick = () => window.qr.hide();
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.qr.hide(); });
+
+  window.qr.onTheme(applyTheme);
   window.qr.onResult(render);
+  window.qr.getTheme().then(applyTheme);
+  showIdle(false);
 </script>
 </body>
 </html>

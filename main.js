@@ -1,16 +1,47 @@
 const {
-  app, BrowserWindow, ipcMain, desktopCapturer, screen, dialog, shell,
-  clipboard, globalShortcut, Tray, Menu,
+  app, BrowserWindow, ipcMain, desktopCapturer, screen, shell,
+  clipboard, globalShortcut, Tray, Menu, nativeTheme,
 } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { decodeAll } = require('./decode');
 const { makeIcon } = require('./icon');
 
 const HOTKEY = 'CommandOrControl+Shift+Q';
 const HOTKEY_LABEL = 'Ctrl+Shift+Q';
+const WIN_W = 380;
+const WIN_H = 540;
 let win, tray;
 let quitting = false;
 let scanning = false;
+
+// ---- Theme: 'auto' follows Windows; 'day' / 'night' are fixed choices ----
+const BG = { day: '#e7e1d4', night: '#1b1d22' };
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+let settings = { theme: 'auto' };
+function loadSettings() {
+  try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {}
+}
+function saveSettings() {
+  try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch {}
+}
+function effectiveTheme() {
+  if (settings.theme === 'day' || settings.theme === 'night') return settings.theme;
+  return nativeTheme.shouldUseDarkColors ? 'night' : 'day';
+}
+function setTheme(pref) {
+  settings.theme = pref;
+  saveSettings();
+  applyTheme();
+  buildTrayMenu();
+}
+function applyTheme() {
+  const t = effectiveTheme();
+  if (win) {
+    win.setBackgroundColor(BG[t]);
+    win.webContents.send('theme', t);
+  }
+}
 
 // Only one copy runs; launching again just shows the existing window.
 if (!app.requestSingleInstanceLock()) {
@@ -21,14 +52,17 @@ if (!app.requestSingleInstanceLock()) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 520,
-    height: 600,
+    width: WIN_W,
+    height: WIN_H,
     show: false, // starts tucked away in the tray
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
     title: 'Screen QR Scanner',
     icon: makeIcon(64),
-    autoHideMenuBar: true,
-    skipTaskbar: false,
-    backgroundColor: '#16181d',
+    backgroundColor: BG[effectiveTheme()],
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -44,16 +78,44 @@ function createWindow() {
   win.on('minimize', (e) => { e.preventDefault(); win.hide(); });
 }
 
+// Place the panel in the corner next to the tray, like a flyout.
+function positionWindow() {
+  const anchor = tray ? tray.getBounds() : null;
+  const display = anchor && anchor.width
+    ? screen.getDisplayMatching(anchor)
+    : screen.getPrimaryDisplay();
+  const wa = display.workArea;
+  const m = 12;
+  win.setPosition(wa.x + wa.width - WIN_W - m, wa.y + wa.height - WIN_H - m);
+}
+
 function showWindow() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) positionWindow();
   win.show();
   win.focus();
+}
+
+// The portable exe runs from a temp copy; point autostart at the real file.
+function loginItemOptions() {
+  const portable = process.env.PORTABLE_EXECUTABLE_FILE;
+  return portable ? { path: portable } : {};
 }
 
 function createTray() {
   tray = new Tray(makeIcon(32));
   tray.setToolTip(`Screen QR Scanner — click to scan (${HOTKEY_LABEL})`);
+  buildTrayMenu();
+  tray.on('click', () => scanAndReport());
+  tray.on('double-click', () => showWindow());
+}
+
+function buildTrayMenu() {
+  if (!tray) return;
+  const themeItem = (label, value) => ({
+    label, type: 'radio', checked: settings.theme === value, click: () => setTheme(value),
+  });
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `Scan screen\t${HOTKEY_LABEL}`, click: () => scanAndReport() },
     { label: 'Show window', click: () => showWindow() },
@@ -61,14 +123,52 @@ function createTray() {
     {
       label: 'Start with Windows',
       type: 'checkbox',
-      checked: app.getLoginItemSettings().openAtLogin,
-      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }),
+      checked: app.getLoginItemSettings(loginItemOptions()).openAtLogin,
+      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, ...loginItemOptions() }),
+    },
+    {
+      label: 'Theme',
+      submenu: [
+        themeItem('Auto (match Windows)', 'auto'),
+        themeItem('Day', 'day'),
+        themeItem('Night', 'night'),
+      ],
     },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } },
   ]));
-  tray.on('click', () => scanAndReport());
-  tray.on('double-click', () => showWindow());
+}
+
+function webUrl(text) {
+  try {
+    const u = new URL(text.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u : null;
+  } catch { return null; }
+}
+
+function parseWifi(text) {
+  if (!/^WIFI:/i.test(text)) return null;
+  const field = (k) => {
+    const m = text.match(new RegExp(`[:;]${k}:((?:\\\\.|[^;])*)`, 'i'));
+    return m ? m[1].replace(/\\(.)/g, '$1') : '';
+  };
+  return { ssid: field('S'), password: field('P'), security: field('T') || 'Open' };
+}
+
+// Describe a decoded code so the UI can show it (and any warnings) inline.
+function analyze(text) {
+  const u = webUrl(text);
+  if (u) {
+    const warnings = [];
+    if (u.protocol === 'http:') warnings.push('Not secure (http)');
+    if (u.hostname.split('.').some((p) => p.startsWith('xn--')))
+      warnings.push('Look-alike characters in site name');
+    if (u.username || u.password) warnings.push('Hidden login in link');
+    return { kind: 'link', text, host: u.hostname.replace(/^www\./, ''), warnings };
+  }
+  const wifi = parseWifi(text);
+  if (wifi) return { kind: 'wifi', text, wifi };
+  return { kind: 'text', text };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -101,7 +201,7 @@ async function scanScreen() {
       for (const text of found) {
         if (seen.has(text)) continue;
         seen.add(text);
-        results.push({ text, screen: sources.length > 1 ? `Screen ${i + 1}` : null });
+        results.push({ ...analyze(text), screen: sources.length > 1 ? `Screen ${i + 1}` : null });
       }
     });
     return { ok: true, results };
@@ -118,14 +218,6 @@ async function scanAndReport() {
   scanning = true;
   try {
     const res = await scanScreen();
-    if (res.ok && res.results.length === 0) {
-      tray.displayBalloon({
-        iconType: 'info',
-        title: 'No QR code found',
-        content: 'Nothing scannable is on screen. Try making the code bigger.',
-      });
-      return;
-    }
     win.webContents.send('scan-result', res);
     showWindow();
   } finally {
@@ -133,56 +225,32 @@ async function scanAndReport() {
   }
 }
 
-function isWebUrl(text) {
-  try {
-    const u = new URL(text.trim());
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch { return false; }
-}
-
 ipcMain.handle('scan', () => scanScreen());
 
 ipcMain.handle('copy', (_e, text) => { clipboard.writeText(String(text)); return true; });
 
-// Always ask before opening a link, and show the exact address first.
+// Opening only happens from the explicit Open button on a result card, and only
+// for web links (checked again here, never trusting the page).
 ipcMain.handle('open', async (_e, text) => {
-  text = String(text).trim();
-  if (!isWebUrl(text)) {
-    await dialog.showMessageBox(win, {
-      type: 'info',
-      title: 'Not a web link',
-      message: 'This QR code is not a regular web link, so it will not be opened.',
-      detail: text,
-      buttons: ['OK'],
-    });
-    return false;
-  }
-  const u = new URL(text);
-  const warnings = [];
-  if (u.protocol === 'http:') warnings.push('This link is not secure (http, not https).');
-  if (u.hostname.split('.').some((p) => p.startsWith('xn--')))
-    warnings.push('The site name uses special characters that can imitate another site.');
-  if (u.username || u.password)
-    warnings.push('The link contains a hidden username/password part, a common trick.');
-
-  const { response } = await dialog.showMessageBox(win, {
-    type: warnings.length ? 'warning' : 'question',
-    title: 'Open this link?',
-    message: `Open this site in your browser?\n\n${u.hostname}`,
-    detail: `Full address:\n${text}` + (warnings.length ? `\n\n⚠ ${warnings.join('\n⚠ ')}` : ''),
-    buttons: ['Open', 'Cancel'],
-    defaultId: 1,
-    cancelId: 1,
-    noLink: true,
-  });
-  if (response === 0) { await shell.openExternal(u.href); return true; }
-  return false;
+  const u = webUrl(String(text));
+  if (!u) return false;
+  await shell.openExternal(u.href);
+  win.hide();
+  return true;
 });
 
 ipcMain.handle('hide', () => win.hide());
+ipcMain.handle('get-theme', () => effectiveTheme());
+// The panel's sun/moon button: switch to the opposite of what's showing now.
+ipcMain.handle('toggle-theme', () => {
+  setTheme(effectiveTheme() === 'night' ? 'day' : 'night');
+  return effectiveTheme();
+});
 
 app.whenReady().then(() => {
   app.setAppUserModelId('ScreenQRScanner');
+  loadSettings();
+  nativeTheme.on('updated', () => { if (settings.theme === 'auto') applyTheme(); });
   createWindow();
   createTray();
   const ok = globalShortcut.register(HOTKEY, () => scanAndReport());
