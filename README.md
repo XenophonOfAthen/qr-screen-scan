@@ -20,7 +20,21 @@ Press **Ctrl+Shift+Q** and it reads every QR code visible on all of your monitor
 - Optional **Start with Windows** (right-click the tray icon).
 - Runs fully offline — nothing is uploaded anywhere.
 
-## Install & run
+## Download
+
+Get the latest version from the **[Releases page](https://github.com/XenophonOfAthen/qr-screen-scan/releases/latest)**:
+
+| File | What it is |
+|---|---|
+| `Screen-QR-Scanner-Setup-x.y.z.exe` | Installer: adds Start menu and desktop shortcuts, and an uninstaller. |
+| `Screen-QR-Scanner-Portable-x.y.z.exe` | Portable: no install, just run it. |
+
+> **"Windows protected your PC"?** The app isn't code-signed (certificates cost money), so SmartScreen may warn
+> the first time. Click **More info → Run anyway**. The full source is right here if you'd rather build it yourself.
+
+Once it's running, look for the icon in your system tray (you may need to click the **^** arrow next to the clock).
+
+## Run from source
 
 Requires [Node.js](https://nodejs.org/) 18 or newer.
 
@@ -32,6 +46,8 @@ npm start
 ```
 
 After the first `npm install`, you can also just double-click **`Start QR Scanner.vbs`** to launch it without a console window.
+
+To build the Windows installer and portable exe yourself: `npm run dist` (output goes to `dist/`).
 
 > If npm says Electron's install script was skipped, run `npm approve-scripts electron` and then `npm rebuild electron`.
 
