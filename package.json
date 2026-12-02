@@ -1,0 +1,33 @@
+{
+  "name": "qr-screen-scan",
+  "version": "1.0.0",
+  "description": "Windows tray app that scans QR codes anywhere on your screen and asks before opening links",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "author": "XenophonOfAthen",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XenophonOfAthen/qr-screen-scan.git"
+  },
+  "keywords": [
+    "qr",
+    "qrcode",
+    "scanner",
+    "screen",
+    "windows",
+    "tray",
+    "electron"
+  ],
+  "dependencies": {
+    "jsqr": "^1.4.0"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0"
+  },
+  "allowScripts": {
+    "electron@39.8.10": true
+  }
+}

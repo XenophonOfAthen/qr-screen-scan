@@ -1,0 +1,46 @@
+<p align="center"><img src="icon.png" width="96" alt="Screen QR Scanner icon"></p>
+
+<h1 align="center">Screen QR Scanner</h1>
+
+<p align="center">Scan any QR code that's on your PC screen — and always get asked before a link opens.</p>
+
+A small Windows tray app. See a QR code in a video, a stream, a Discord message, a PDF or a web page?
+Press **Ctrl+Shift+Q** and it reads every QR code visible on all of your monitors.
+
+## Features
+
+- **Lives in the system tray** — click the tray icon or press **Ctrl+Shift+Q** from anywhere to scan.
+- **Scans all monitors** at full resolution, and finds **several QR codes at once**.
+- **Never opens a link without asking.** You see the site name and full address first, with warnings for:
+  - insecure `http://` links
+  - look-alike site names (special characters imitating another site)
+  - links hiding a username/password part
+- Only web links (`http`/`https`) can be opened; anything else (Wi-Fi details, text) can only be copied.
+- Nothing found? Just a quiet notification. Closing the window keeps it running in the tray.
+- Optional **Start with Windows** (right-click the tray icon).
+- Runs fully offline — nothing is uploaded anywhere.
+
+## Install & run
+
+Requires [Node.js](https://nodejs.org/) 18 or newer.
+
+```powershell
+git clone https://github.com/XenophonOfAthen/qr-screen-scan.git
+cd qr-screen-scan
+npm install
+npm start
+```
+
+After the first `npm install`, you can also just double-click **`Start QR Scanner.vbs`** to launch it without a console window.
+
+> If npm says Electron's install script was skipped, run `npm approve-scripts electron` and then `npm rebuild electron`.
+
+## How it works
+
+The app captures each screen with Electron's `desktopCapturer`, then decodes QR codes with
+[jsQR](https://github.com/cozmo/jsQR). To find more than one code, it blanks out each code it
+finds and searches again. Links are opened in your default browser only after you confirm.
+
+## License
+
+[MIT](LICENSE)

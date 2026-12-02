@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Screen QR Scanner</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: #16181d; color: #e6e8ee; }
+  main { padding: 22px; }
+  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: #9aa1b0; margin: 0 0 18px; font-size: 13px; }
+  kbd { background: #262a33; border: 1px solid #3a3f4b; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  #scan { width: 100%; padding: 14px; font-size: 15px; font-weight: 600; border: 0; border-radius: 8px;
+          background: #4f7cff; color: #fff; cursor: pointer; }
+  #scan:hover { background: #3f6cf0; }
+  #scan:disabled { opacity: .6; cursor: wait; }
+  #status { margin: 16px 0 10px; color: #9aa1b0; min-height: 20px; }
+  .card { background: #1f2229; border: 1px solid #2d313b; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+  .tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #9aa1b0; margin-bottom: 4px; }
+  .tag.link { color: #7fa3ff; }
+  .text { word-break: break-all; font-family: Consolas, monospace; font-size: 13px; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; }
+  .row button { padding: 6px 12px; border-radius: 6px; border: 1px solid #3a3f4b; background: #262a33; color: #e6e8ee; cursor: pointer; }
+  .row button.primary { background: #2c3e6b; border-color: #4f7cff; }
+  .row button:hover { filter: brightness(1.15); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Screen QR Scanner</h1>
+  <p class="sub">Finds QR codes anywhere on your screen(s). Shortcut from anywhere: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>, or click the tray icon. Closing this window keeps it running in the tray.</p>
+  <button id="scan">Scan screen</button>
+  <div id="status">Put the QR code on screen, then press Scan.</div>
+  <div id="results"></div>
+</main>
+<script>
+  const scanBtn = document.getElementById('scan');
+  const statusEl = document.getElementById('status');
+  const resultsEl = document.getElementById('results');
+
+  function isWebUrl(t) {
+    try { const u = new URL(t.trim()); return u.protocol === 'http:' || u.protocol === 'https:'; }
+    catch { return false; }
+  }
+
+  function render(res) {
+    resultsEl.innerHTML = '';
+    if (!res.ok) { statusEl.textContent = 'Scan failed: ' + res.error; return; }
+    const n = res.results.length;
+    statusEl.textContent = n ? `Found ${n} QR code${n > 1 ? 's' : ''}.` : 'No QR code found on screen. Try making it bigger.';
+    for (const r of res.results) {
+      const link = isWebUrl(r.text);
+      const card = document.createElement('div'); card.className = 'card';
+      const tag = document.createElement('div'); tag.className = 'tag' + (link ? ' link' : '');
+      tag.textContent = (link ? 'Link' : 'Text') + (r.screen ? ' · ' + r.screen : '');
+      const text = document.createElement('div'); text.className = 'text'; text.textContent = r.text;
+      const row = document.createElement('div'); row.className = 'row';
+      if (link) {
+        const open = document.createElement('button'); open.className = 'primary'; open.textContent = 'Open…';
+        open.onclick = () => window.qr.open(r.text);
+        row.appendChild(open);
+      }
+      const copy = document.createElement('button'); copy.textContent = 'Copy';
+      copy.onclick = async () => { await window.qr.copy(r.text); copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy', 1200); };
+      row.appendChild(copy);
+      card.append(tag, text, row);
+      resultsEl.appendChild(card);
+    }
+  }
+
+  scanBtn.onclick = async () => {
+    scanBtn.disabled = true; statusEl.textContent = 'Scanning…';
+    try { render(await window.qr.scan()); } finally { scanBtn.disabled = false; }
+  };
+  window.qr.onResult(render);
+</script>
+</body>
+</html>
